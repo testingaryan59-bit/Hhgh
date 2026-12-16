@@ -1,1 +1,1 @@
-worker: python aryan_autotoken_bot.py
+worker: python aryan.py
