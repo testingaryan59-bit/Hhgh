@@ -1,10 +1,12 @@
 """
 ╔══════════════════════════════════════════════════════════════╗
-║   ARYAN SMS TOWER BOT  v8.0 — KEYBOARD EDITION              ║
-║   ReplyKeyboard + Slash Commands · No Inline · Premium Emoji ║
+║   ARYAN SMS TOWER BOT v8.1 — FULL FIXED EDITION              ║
+║   ReplyKeyboard + Slash Commands + Inline Help Buttons       ║
+║   Owner/Admin separate menu · TG Broadcast · Ban/Unban       ║
 ╚══════════════════════════════════════════════════════════════╝
 
-pip install aiogram==3.17.0 aiohttp>=3.10.0 aiosqlite playwright uvloop
+pip install aiogram==3.17.0 aiohttp>=3.10.0 aiosqlite uvloop
+pip install playwright && playwright install chromium
 """
 from __future__ import annotations
 
@@ -34,6 +36,10 @@ from aiogram.types import (
     KeyboardButton,
     Message,
     ReplyKeyboardMarkup,
+    InlineKeyboardMarkup,
+    InlineKeyboardButton,
+    CallbackQuery,
+    FSInputFile,
 )
 
 try:
@@ -49,9 +55,9 @@ except ImportError:
     HAS_PLAYWRIGHT = False
 
 # ══════════════════════════════════════════════════════════════
-#  CONFIG
+# CONFIG
 # ══════════════════════════════════════════════════════════════
-BOT_TOKEN      = os.getenv("BOT_TOKEN", "9247575878:AAEVvs0LGgJ2PpKJay8xfMPsZimbUWMXJ3M")
+BOT_TOKEN      = os.getenv("BOT_TOKEN", "PUT_YOUR_TOKEN_HERE")
 OWNER_ID       = int(os.getenv("OWNER_ID", "7949539794"))
 ADMIN_ID       = int(os.getenv("ADMIN_ID", "8897775081"))
 OWNER_USERNAME = os.getenv("OWNER_USERNAME", "@Aryan_babu99")
@@ -89,7 +95,7 @@ logging.basicConfig(
 log = logging.getLogger("SmsTower")
 
 # ══════════════════════════════════════════════════════════════
-#  PREMIUM EMOJI
+# PREMIUM EMOJI
 # ══════════════════════════════════════════════════════════════
 _EMOJI = {
     "fire":   ("6235628846855492222", "🔥"),
@@ -141,7 +147,7 @@ def fmt_ist(ts: int) -> str:
 
 
 # ══════════════════════════════════════════════════════════════
-#  PARSERS
+# PARSERS
 # ══════════════════════════════════════════════════════════════
 NUM_RE = re.compile(r'\+?\d[\d\s\-]{8,}\d')
 URL_RE = re.compile(r'https?://[\w\-\.]+')
@@ -297,7 +303,7 @@ def gen_rc_range(start_rc: str, count: int) -> list[str]:
 
 
 # ══════════════════════════════════════════════════════════════
-#  DATABASE
+# DATABASE
 # ══════════════════════════════════════════════════════════════
 class Store:
     def __init__(self, path: str):
@@ -696,7 +702,7 @@ class Store:
 DB: Store = None
 
 # ══════════════════════════════════════════════════════════════
-#  FIREBASE CLIENT
+# FIREBASE CLIENT
 # ══════════════════════════════════════════════════════════════
 class FBC:
     def __init__(self):
@@ -779,7 +785,7 @@ async def scan_firebases(urls: list[str], prog_cb=None):
 
 
 # ══════════════════════════════════════════════════════════════
-#  RC API — with fallback
+# RC API
 # ══════════════════════════════════════════════════════════════
 async def fetch_rc_info(rc: str) -> Optional[dict]:
     url = RC_API_URL.replace("rc_number", rc)
@@ -820,7 +826,7 @@ def extract_rc_fields(info: Optional[dict]) -> tuple[str, str, str]:
 
 
 # ══════════════════════════════════════════════════════════════
-#  WHATSAPP MANAGER
+# WHATSAPP MANAGER
 # ══════════════════════════════════════════════════════════════
 class WAManager:
     def __init__(self):
@@ -1119,7 +1125,7 @@ class WAManager:
 WA = WAManager()
 
 # ══════════════════════════════════════════════════════════════
-#  GLOBAL STATE
+# GLOBAL STATE
 # ══════════════════════════════════════════════════════════════
 JOBS: dict[int, dict[str, Any]] = {}
 PENDING_START: dict[int, dict] = {}
@@ -1135,7 +1141,7 @@ def get_menu(uid: int) -> str:
 
 
 # ══════════════════════════════════════════════════════════════
-#  REPLY KEYBOARDS
+# REPLY KEYBOARDS
 # ══════════════════════════════════════════════════════════════
 def kbd(rows: list[list[str]]) -> ReplyKeyboardMarkup:
     return ReplyKeyboardMarkup(
@@ -1152,10 +1158,20 @@ def kb_main(is_admin: bool) -> ReplyKeyboardMarkup:
         ["📲 WhatsApp", "❓ Help"],
     ]
     if is_admin:
-        rows.append(["👥 Users", "⚙️ Settings"])
-        rows.append(["🔀 Cross", "🗺️ State"])
-        rows.append(["📲 WA Monitor", "💬 WA Bcast"])
+        rows.append(["👑 Admin"])
     return kbd(rows)
+
+
+def kb_admin() -> ReplyKeyboardMarkup:
+    return kbd([
+        ["👥 Users", "⚙️ Settings"],
+        ["📣 TG Broadcast", "🤖 Toggle Bot"],
+        ["🔨 Ban", "🔓 Unban"],
+        ["👑 Add Admin", "🚫 Del Admin"],
+        ["🔀 Cross", "🗺️ State"],
+        ["📲 WA Monitor", "💬 WA Bcast"],
+        ["🏠 Back"],
+    ])
 
 
 def kb_firebase() -> ReplyKeyboardMarkup:
@@ -1225,7 +1241,67 @@ def kb_states() -> ReplyKeyboardMarkup:
 
 
 # ══════════════════════════════════════════════════════════════
-#  FSM
+# INLINE KEYBOARD — ALL COMMANDS
+# ══════════════════════════════════════════════════════════════
+def ikb_help() -> InlineKeyboardMarkup:
+    cmds = [
+        ("🚀 Broadcast", "cmd:broadcast"),
+        ("🕐 Schedule", "cmd:schedule"),
+        ("📤 Upload", "cmd:upload"),
+        ("📝 Templates", "cmd:templates"),
+        ("🔥 Firebase", "cmd:firebase"),
+        ("📊 Analytics", "cmd:analytics"),
+        ("🚗 MParivahan", "cmd:mparivahan"),
+        ("📲 WhatsApp", "cmd:whatsapp"),
+        ("🔐 WA Auth", "cmd:wa_auth"),
+        ("🔓 WA Logout", "cmd:wa_logout"),
+        ("📱 APK", "cmd:wa_apk"),
+        ("💬 WA Presets", "cmd:wa_presets"),
+        ("✏️ WA Custom", "cmd:wa_custom"),
+        ("♻️ WA Reset", "cmd:wa_reset_msg"),
+        ("🔍 WA Scan", "cmd:wa_scan"),
+        ("📋 WA Tasks", "cmd:wa_tasks"),
+        ("📊 WA Stats", "cmd:wa_stats"),
+        ("👥 Users", "cmd:users"),
+        ("⚙️ Settings", "cmd:settings"),
+        ("📣 TG Broadcast", "cmd:gcast"),
+        ("🔨 Ban", "cmd:ban"),
+        ("🔓 Unban", "cmd:unban"),
+        ("👑 Add Admin", "cmd:addadmin"),
+        ("🚫 Del Admin", "cmd:deladmin"),
+        ("💳 WA Credits", "cmd:wa_credits"),
+        ("🔀 Cross", "cmd:cross"),
+        ("🗺️ State", "cmd:state"),
+        ("📲 WA Monitor", "cmd:wa_monitor"),
+        ("💬 WA Bcast", "cmd:wa_bcast"),
+        ("🤖 Toggle Bot", "cmd:togglebot"),
+        ("❌ Cancel", "cmd:cancel"),
+    ]
+    rows = []
+    for i in range(0, len(cmds), 2):
+        pair = cmds[i:i + 2]
+        rows.append([InlineKeyboardButton(text=t, callback_data=d) for t, d in pair])
+    return InlineKeyboardMarkup(inline_keyboard=rows)
+
+
+def ikb_admin_quick() -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(text="📣 TG Broadcast", callback_data="cmd:gcast"),
+         InlineKeyboardButton(text="👥 Users", callback_data="cmd:users")],
+        [InlineKeyboardButton(text="🔨 Ban", callback_data="cmd:ban"),
+         InlineKeyboardButton(text="🔓 Unban", callback_data="cmd:unban")],
+        [InlineKeyboardButton(text="👑 Add Admin", callback_data="cmd:addadmin"),
+         InlineKeyboardButton(text="🚫 Del Admin", callback_data="cmd:deladmin")],
+        [InlineKeyboardButton(text="🔀 Cross", callback_data="cmd:cross"),
+         InlineKeyboardButton(text="🗺️ State", callback_data="cmd:state")],
+        [InlineKeyboardButton(text="📲 WA Monitor", callback_data="cmd:wa_monitor"),
+         InlineKeyboardButton(text="💬 WA Bcast", callback_data="cmd:wa_bcast")],
+        [InlineKeyboardButton(text="🤖 Toggle Bot", callback_data="cmd:togglebot")],
+    ])
+
+
+# ══════════════════════════════════════════════════════════════
+# FSM
 # ══════════════════════════════════════════════════════════════
 class S(StatesGroup):
     upload_file = State()
@@ -1249,10 +1325,16 @@ class S(StatesGroup):
     wa_count = State()
     wa_bcast_msg = State()
     state_select = State()
+    # admin
+    admin_broadcast_msg = State()
+    admin_ban_uid = State()
+    admin_unban_uid = State()
+    admin_add_uid = State()
+    admin_del_uid = State()
 
 
 # ══════════════════════════════════════════════════════════════
-#  ROUTER
+# ROUTER
 # ══════════════════════════════════════════════════════════════
 R = Router()
 
@@ -1278,7 +1360,7 @@ async def cc_text(uid: int, is_admin: bool) -> str:
     wa_status = "🟢 Connected" if user["wa_authenticated"] else "🔴 Not Connected"
     return "\n".join([
         box("CONTROL CENTER"),
-        f"{em('gem')} <b>SMS TOWER — v8.0</b>",
+        f"{em('gem')} <b>SMS TOWER — v8.1</b>",
         "━━━━━━━━━━━━━━━━━━━━━━━━━━━\n",
         f"{em('check')} <b>Template:</b> {html.escape(tpl_label)}",
         f"{em('box')} <b>Data:</b> {html.escape(data_label)}",
@@ -1290,6 +1372,23 @@ async def cc_text(uid: int, is_admin: bool) -> str:
     ])
 
 
+def admin_panel_text(users_count: int, wa_auth: int, active_ctx: int) -> str:
+    return "\n".join([
+        box("ADMIN PANEL"),
+        f"👥 <b>Users:</b> {users_count}",
+        f"📲 <b>WA Auth:</b> {wa_auth}",
+        f"🟢 <b>Active Contexts:</b> {active_ctx}/{WA_MAX_CONTEXTS}\n",
+        "━━━━━━━━━━━━━━━━━━━━━━━━━━━",
+        "👑 <b>Owner/Admin Menu</b>",
+        "Tap buttons below:",
+        "• 📣 TG Broadcast — sab users ko msg",
+        "• 🔨 Ban / 🔓 Unban — user manage",
+        "• 👑 Add Admin / 🚫 Del Admin",
+        "• 🔀 Cross / 🗺️ State / WA tools",
+        endbox(),
+    ])
+
+
 @R.message(Command("start"))
 async def cmd_start(msg: Message, state: FSMContext, bot: Bot):
     await state.clear()
@@ -1297,12 +1396,12 @@ async def cmd_start(msg: Message, state: FSMContext, bot: Bot):
     is_admin = await DB.is_admin(uid)
     bot_on = (await DB.get_setting("bot_on", "1")) == "1"
     if not bot_on and not is_admin:
-        await msg.answer(f"{em('cross')} Bot is OFF.")
+        await msg.answer(f"{em('cross')} Bot is OFF.", parse_mode="HTML")
         return
     await DB.ensure_user(uid, msg.from_user.username or "")
     user = await DB.get_user(uid)
     if user["banned"]:
-        await msg.answer(f"{em('cross')} You are banned.")
+        await msg.answer(f"{em('cross')} You are banned.", parse_mode="HTML")
         return
     if not await check_join(bot, uid):
         await msg.answer(
@@ -1340,69 +1439,47 @@ async def cmd_cancel(msg: Message, state: FSMContext, bot: Bot):
 async def cmd_help(msg: Message, state: FSMContext, bot: Bot):
     await msg.answer(
         box("HELP — COMMANDS") + "\n"
-        f"{em('bolt')} <b>Core Commands</b>\n"
-        "/start — Main menu\n"
-        "/menu — Control Center\n"
-        "/cancel — Cancel current state\n"
-        "/help — This menu\n\n"
+        f"{em('bolt')} <b>Core</b>\n"
+        "/start /menu /cancel /help\n\n"
         f"{em('box')} <b>Data & Templates</b>\n"
-        "/upload — Upload data (file or chat)\n"
-        "/templates — Template menu\n"
-        "/newtemplate — Create template\n"
-        "/listtemplates — List templates\n"
-        "/usetemplate &lt;id&gt; — Activate template\n"
-        "/deltemplate &lt;id&gt; — Delete\n\n"
+        "/upload /fileupload /chatpaste\n"
+        "/templates /newtemplate /listtemplates\n"
+        "/usetemplate <id> /deltemplate <id>\n\n"
         f"{em('fire')} <b>Firebase</b>\n"
-        "/firebase — Firebase Hub menu\n"
-        "/addfb — Add via chat\n"
-        "/addfbfile — Add via file\n"
-        "/listfb — List firebases\n"
-        "/delfb &lt;id&gt; — Delete firebase\n\n"
+        "/firebase /addfb /addfbfile /listfb /delfb <id>\n\n"
         f"{em('rocket')} <b>Broadcast</b>\n"
-        "/broadcast — Start broadcast\n"
-        "/stop — Stop active broadcast\n"
-        "/schedule — Schedule broadcast\n"
-        "/analytics — Live analytics\n"
-        "/mparivahan — MParivahan menu\n\n"
+        "/broadcast /stop /schedule /analytics\n"
+        "/mparivahan\n\n"
         f"{em('wa')} <b>WhatsApp</b>\n"
-        "/whatsapp — WA menu\n"
-        "/wa_auth — Connect WhatsApp\n"
-        "/wa_logout — Disconnect\n"
-        "/wa_apk — Upload APK\n"
-        "/wa_presets — Presets menu\n"
-        "/wa_scan — RC scan\n"
-        "/wa_tasks — My tasks\n"
-        "/wa_stats — WA stats\n\n"
+        "/whatsapp /wa_auth /wa_logout /wa_apk\n"
+        "/wa_presets /wa_custom /wa_reset_msg\n"
+        "/wa_scan /wa_tasks /wa_stats\n\n"
         f"{em('gear')} <b>Admin</b>\n"
-        "/admin — Admin panel\n"
-        "/users — All users\n"
-        "/addadmin &lt;uid&gt;\n/deladmin &lt;uid&gt;\n"
-        "/ban &lt;uid&gt;\n/unban &lt;uid&gt;\n"
-        "/togglebot\n/gcast &lt;msg&gt;\n"
-        "/wa_credits &lt;uid&gt; &lt;amt&gt;\n"
-        "/cross — Cross broadcast\n"
-        "/state — State broadcast\n"
-        "/wa_monitor — WA Monitor\n"
-        "/wa_bcast — WA Broadcast-All\n"
-        + endbox(), parse_mode="HTML")
+        "/admin /users /settings /togglebot\n"
+        "/addadmin <uid> /deladmin <uid>\n"
+        "/ban <uid> /unban <uid> /gcast <msg>\n"
+        "/wa_credits <uid> <amt>\n"
+        "/cross /state /wa_monitor /wa_bcast\n\n"
+        "⬇️ <b>Tap inline button to run:</b>\n" + endbox(),
+        parse_mode="HTML",
+        reply_markup=ikb_help())
 
 
 # ══════════════════════════════════════════════════════════════
-#  UPLOAD DATA
+# UPLOAD DATA
 # ══════════════════════════════════════════════════════════════
 @R.message(Command("upload"))
 async def cmd_upload(msg: Message, state: FSMContext, bot: Bot):
     uid = msg.from_user.id
-    is_admin = await DB.is_admin(uid)
     set_menu(uid, "upload")
     await msg.answer(
         box("UPLOAD DATA") + "\n"
         f"{em('box')} <b>Two ways:</b>\n\n"
-        f"{em('phone')} <b>Chat Paste</b> — type <code>/chatpaste</code> then send numbers\n"
-        f"{em('rocket')} <b>File Upload</b> — type <code>/fileupload</code> then send file\n\n"
+        f"{em('phone')} <b>Chat Paste</b> — /chatpaste\n"
+        f"{em('rocket')} <b>File Upload</b> — /fileupload\n\n"
         "Supported: CSV / TXT / TSV / JSON\n"
-        "Auto-detects 10/11/12/13-digit Indian numbers\n"
-        + endbox(), reply_markup=kb_back(), parse_mode="HTML")
+        "Auto-detects 10/11/12/13-digit Indian numbers\n" + endbox(),
+        reply_markup=kb_back(), parse_mode="HTML")
 
 
 @R.message(Command("fileupload"))
@@ -1428,7 +1505,7 @@ async def cmd_chatpaste(msg: Message, state: FSMContext, bot: Bot):
 
 
 # ══════════════════════════════════════════════════════════════
-#  TEMPLATES
+# TEMPLATES
 # ══════════════════════════════════════════════════════════════
 @R.message(Command("templates"))
 async def cmd_templates(msg: Message, state: FSMContext, bot: Bot):
@@ -1479,11 +1556,11 @@ async def cmd_usetemplate(msg: Message, state: FSMContext, bot: Bot):
     try:
         tid = int(parts[1])
     except ValueError:
-        await msg.answer("❌ Invalid ID")
+        await msg.answer("❌ Invalid ID", parse_mode="HTML")
         return
     t = await DB.get_template(tid)
     if not t or t["uid"] != msg.from_user.id:
-        await msg.answer("❌ Template not found or not yours")
+        await msg.answer("❌ Template not found or not yours", parse_mode="HTML")
         return
     await DB.set_pref(msg.from_user.id, active_template_id=tid)
     await msg.answer(
@@ -1500,15 +1577,16 @@ async def cmd_deltemplate(msg: Message, state: FSMContext, bot: Bot):
     try:
         tid = int(parts[1])
     except ValueError:
-        await msg.answer("❌ Invalid ID")
+        await msg.answer("❌ Invalid ID", parse_mode="HTML")
         return
     ok = await DB.delete_template(msg.from_user.id, tid)
     await msg.answer(
-        f"{em('check')} Deleted template #{tid}" if ok else "❌ Not found")
+        f"{em('check')} Deleted template #{tid}" if ok else "❌ Not found",
+        parse_mode="HTML")
 
 
 # ══════════════════════════════════════════════════════════════
-#  FIREBASE
+# FIREBASE
 # ══════════════════════════════════════════════════════════════
 @R.message(Command("firebase"))
 async def cmd_firebase(msg: Message, state: FSMContext, bot: Bot):
@@ -1578,16 +1656,16 @@ async def cmd_delfb(msg: Message, state: FSMContext, bot: Bot):
     try:
         fid = int(parts[1])
     except ValueError:
-        await msg.answer("❌ Invalid ID")
+        await msg.answer("❌ Invalid ID", parse_mode="HTML")
         return
     ok = await DB.remove_firebase(msg.from_user.id, fid)
     await msg.answer(
         f"{em('check')} Removed firebase #{fid}" if ok
-        else "❌ Not found or not yours")
+        else "❌ Not found or not yours", parse_mode="HTML")
 
 
 # ══════════════════════════════════════════════════════════════
-#  ANALYTICS
+# ANALYTICS
 # ══════════════════════════════════════════════════════════════
 @R.message(Command("analytics"))
 async def cmd_analytics(msg: Message, state: FSMContext, bot: Bot):
@@ -1601,7 +1679,7 @@ async def cmd_analytics(msg: Message, state: FSMContext, bot: Bot):
         return
     wait = await msg.answer(
         box("LIVE ANALYTICS") + "\n"
-        f"{em('bolt')} <b>Scanning {len(fb_urls)} hub(s)...</i>\n" + endbox(),
+        f"{em('bolt')} <b>Scanning {len(fb_urls)} hub(s)...</b>\n" + endbox(),
         parse_mode="HTML")
     last = [0.0]
 
@@ -1641,7 +1719,7 @@ async def cmd_analytics(msg: Message, state: FSMContext, bot: Bot):
 
 
 # ══════════════════════════════════════════════════════════════
-#  BROADCAST
+# BROADCAST
 # ══════════════════════════════════════════════════════════════
 @R.message(Command("broadcast"))
 async def cmd_broadcast(msg: Message, state: FSMContext, bot: Bot):
@@ -1680,10 +1758,10 @@ async def cmd_broadcast(msg: Message, state: FSMContext, bot: Bot):
 async def cmd_stop(msg: Message, state: FSMContext, bot: Bot):
     job = JOBS.get(msg.from_user.id)
     if not job or job.get("done"):
-        await msg.answer(f"{em('cross')} No active broadcast.")
+        await msg.answer(f"{em('cross')} No active broadcast.", parse_mode="HTML")
         return
     job["cancelled"] = True
-    await msg.answer(f"{em('bolt')} Stop signal sent.")
+    await msg.answer(f"{em('bolt')} Stop signal sent.", parse_mode="HTML")
 
 
 @R.message(Command("schedule"))
@@ -1694,12 +1772,13 @@ async def cmd_schedule(msg: Message, state: FSMContext, bot: Bot):
     tpl = await DB.get_active_template(uid)
     if not data or not tpl:
         await msg.answer("❌ Data + Template required",
-                         reply_markup=kb_main(is_admin))
+                         reply_markup=kb_main(is_admin), parse_mode="HTML")
         return
     fb_urls = (await DB.get_unique_all_urls()) if is_admin else \
               [f["url"] for f in await DB.get_user_firebases(uid)]
     if not fb_urls:
-        await msg.answer("❌ No firebase", reply_markup=kb_main(is_admin))
+        await msg.answer("❌ No firebase", reply_markup=kb_main(is_admin),
+                         parse_mode="HTML")
         return
     await state.update_data(bc_data_id=data["id"], bc_tpl_id=tpl["id"],
                             bc_fb_urls=fb_urls)
@@ -1713,7 +1792,7 @@ async def cmd_schedule(msg: Message, state: FSMContext, bot: Bot):
 
 
 # ══════════════════════════════════════════════════════════════
-#  MPARIVAHAN
+# MPARIVAHAN
 # ══════════════════════════════════════════════════════════════
 @R.message(Command("mparivahan"))
 async def cmd_mparivahan(msg: Message, state: FSMContext, bot: Bot):
@@ -1730,7 +1809,7 @@ async def cmd_mparivahan(msg: Message, state: FSMContext, bot: Bot):
 
 
 # ══════════════════════════════════════════════════════════════
-#  WHATSAPP
+# WHATSAPP
 # ══════════════════════════════════════════════════════════════
 @R.message(Command("whatsapp"))
 async def cmd_whatsapp(msg: Message, state: FSMContext, bot: Bot):
@@ -1766,10 +1845,14 @@ async def cmd_wa_auth(msg: Message, state: FSMContext, bot: Bot):
     user = await DB.get_user(uid)
     if user["wa_authenticated"]:
         await msg.answer("✅ Already connected",
-                         reply_markup=kb_whatsapp(True))
+                         reply_markup=kb_whatsapp(True), parse_mode="HTML")
         return
     if not HAS_PLAYWRIGHT:
-        await msg.answer("❌ Playwright not installed")
+        await msg.answer(
+            "❌ Playwright not installed.\n"
+            "Run: <code>pip install playwright</code> and "
+            "<code>playwright install chromium</code>",
+            reply_markup=kb_whatsapp(False), parse_mode="HTML")
         return
     wait = await msg.answer(
         box("WHATSAPP LOGIN") + "\n"
@@ -1789,7 +1872,6 @@ async def cmd_wa_auth(msg: Message, state: FSMContext, bot: Bot):
         return
     if qr_path and os.path.exists(qr_path):
         try:
-            from aiogram.types import FSInputFile
             try:
                 await wait.delete()
             except Exception:
@@ -1807,7 +1889,7 @@ async def cmd_wa_auth(msg: Message, state: FSMContext, bot: Bot):
                 parse_mode="HTML")
         except Exception as e:
             log.error(f"QR send fail: {e}")
-            await msg.answer(f"❌ QR send failed: {e}")
+            await msg.answer(f"❌ QR send failed: {e}", parse_mode="HTML")
     else:
         try:
             await wait.edit_text(
@@ -1872,7 +1954,7 @@ async def cmd_wa_custom(msg: Message, state: FSMContext, bot: Bot):
 @R.message(Command("wa_reset_msg"))
 async def cmd_wa_reset_msg(msg: Message, state: FSMContext, bot: Bot):
     await DB.update_user(msg.from_user.id, wa_custom_message="")
-    await msg.answer(f"{em('check')} Reset to default preset.")
+    await msg.answer(f"{em('check')} Reset to default preset.", parse_mode="HTML")
 
 
 @R.message(Command("wa_scan"))
@@ -1941,25 +2023,19 @@ async def cmd_wa_stats(msg: Message, state: FSMContext, bot: Bot):
 
 
 # ══════════════════════════════════════════════════════════════
-#  ADMIN COMMANDS
+# ADMIN COMMANDS
 # ══════════════════════════════════════════════════════════════
 @R.message(Command("admin"))
 async def cmd_admin(msg: Message, state: FSMContext, bot: Bot):
     if not await DB.is_admin(msg.from_user.id):
         return
+    await state.clear()
+    set_menu(msg.from_user.id, "admin")
     users = await DB.get_all_users()
     wa_auth = sum(1 for u in users if u["wa_authenticated"])
     await msg.answer(
-        box("ADMIN PANEL") + "\n"
-        f"👥 Users: {len(users)}\n"
-        f"📲 WA Auth: {wa_auth}\n"
-        f"🟢 Active Contexts: {WA.active_count()}/{WA_MAX_CONTEXTS}\n\n"
-        "<b>Commands:</b>\n"
-        "/users, /settings, /cross, /state\n"
-        "/wa_monitor, /wa_bcast\n"
-        "/addadmin, /deladmin, /ban, /unban\n"
-        "/togglebot, /gcast\n" + endbox(),
-        reply_markup=kb_main(True), parse_mode="HTML")
+        admin_panel_text(len(users), wa_auth, WA.active_count()),
+        reply_markup=kb_admin(), parse_mode="HTML")
 
 
 @R.message(Command("users"))
@@ -1976,7 +2052,7 @@ async def cmd_users(msg: Message, state: FSMContext, bot: Bot):
         lines.append(f"... +{len(users)-30} more")
     lines.append(endbox())
     await msg.answer("\n".join(lines),
-                     reply_markup=kb_main(True), parse_mode="HTML")
+                     reply_markup=kb_admin(), parse_mode="HTML")
 
 
 @R.message(Command("settings"))
@@ -1988,7 +2064,7 @@ async def cmd_settings(msg: Message, state: FSMContext, bot: Bot):
         box("ADMIN SETTINGS") + "\n"
         f"🤖 Bot: {'🟢 ON' if on else '🔴 OFF'}\n\n"
         "/togglebot — toggle bot\n" + endbox(),
-        reply_markup=kb_main(True), parse_mode="HTML")
+        reply_markup=kb_admin(), parse_mode="HTML")
 
 
 @R.message(Command("togglebot"))
@@ -1997,7 +2073,7 @@ async def cmd_togglebot(msg: Message, state: FSMContext, bot: Bot):
         return
     cur = (await DB.get_setting("bot_on", "1")) == "1"
     await DB.set_setting("bot_on", "0" if cur else "1")
-    await msg.answer(f"🤖 Bot {'🟢 ON' if not cur else '🔴 OFF'}")
+    await msg.answer(f"🤖 Bot {'🟢 ON' if not cur else '🔴 OFF'}", parse_mode="HTML")
 
 
 @R.message(Command("addadmin"))
@@ -2011,10 +2087,11 @@ async def cmd_addadmin(msg: Message, state: FSMContext, bot: Bot):
     try:
         nid = int(parts[1])
     except ValueError:
-        await msg.answer("❌ Invalid ID")
+        await msg.answer("❌ Invalid ID", parse_mode="HTML")
         return
     ok = await DB.add_admin(nid)
-    await msg.answer(f"✅ Admin added: {nid}" if ok else "⚠️ Already admin")
+    await msg.answer(f"✅ Admin added: {nid}" if ok else "⚠️ Already admin",
+                     parse_mode="HTML")
 
 
 @R.message(Command("deladmin"))
@@ -2028,10 +2105,11 @@ async def cmd_deladmin(msg: Message, state: FSMContext, bot: Bot):
     try:
         nid = int(parts[1])
     except ValueError:
-        await msg.answer("❌ Invalid ID")
+        await msg.answer("❌ Invalid ID", parse_mode="HTML")
         return
     ok = await DB.remove_admin(nid)
-    await msg.answer(f"✅ Admin removed: {nid}" if ok else "⚠️ Cannot remove")
+    await msg.answer(f"✅ Admin removed: {nid}" if ok else "⚠️ Cannot remove",
+                     parse_mode="HTML")
 
 
 @R.message(Command("ban"))
@@ -2045,14 +2123,14 @@ async def cmd_ban(msg: Message, state: FSMContext, bot: Bot):
     try:
         bid = int(parts[1])
     except ValueError:
-        await msg.answer("❌ Invalid ID")
+        await msg.answer("❌ Invalid ID", parse_mode="HTML")
         return
     if bid in HARD_ADMINS:
-        await msg.answer("❌ Cannot ban admin")
+        await msg.answer("❌ Cannot ban admin", parse_mode="HTML")
         return
     await DB.ensure_user(bid)
     await DB.update_user(bid, banned=1)
-    await msg.answer(f"🚫 Banned: {bid}")
+    await msg.answer(f"🚫 Banned: {bid}", parse_mode="HTML")
 
 
 @R.message(Command("unban"))
@@ -2066,32 +2144,44 @@ async def cmd_unban(msg: Message, state: FSMContext, bot: Bot):
     try:
         bid = int(parts[1])
     except ValueError:
-        await msg.answer("❌ Invalid ID")
+        await msg.answer("❌ Invalid ID", parse_mode="HTML")
         return
     await DB.update_user(bid, banned=0)
-    await msg.answer(f"✅ Unbanned: {bid}")
+    await msg.answer(f"✅ Unbanned: {bid}", parse_mode="HTML")
 
 
 @R.message(Command("gcast"))
+@R.message(Command("tg_broadcast"))
 async def cmd_gcast(msg: Message, state: FSMContext, bot: Bot):
     if not await DB.is_admin(msg.from_user.id):
         return
-    g = msg.text[len("/gcast"):].strip()
-    if not g:
-        await msg.answer("Usage: /gcast &lt;message&gt;", parse_mode="HTML")
+    g = msg.text.split(maxsplit=1)
+    if len(g) < 2:
+        await state.set_state(S.admin_broadcast_msg)
+        await msg.answer(
+            box("TG BROADCAST") + "\n"
+            "📣 Sab users ko bhejne ke liye message bhejo:\n"
+            "Type /cancel to abort.\n" + endbox(),
+            reply_markup=kb_cancel(), parse_mode="HTML")
         return
+    body = g[1].strip()
     users = await DB.get_all_users()
     ok = fail = 0
+    wait = await msg.answer(f"{em('bolt')} Sending to {len(users)} users...",
+                            parse_mode="HTML")
     for u in users:
         try:
             await bot.send_message(u["uid"],
-                f"{em('bell')} <b>GLOBAL BROADCAST</b>\n\n{g}",
+                f"{em('bell')} <b>GLOBAL BROADCAST</b>\n\n{body}",
                 parse_mode="HTML")
             ok += 1
         except Exception:
             fail += 1
         await asyncio.sleep(0.05)
-    await msg.answer(f"✅ {ok} | ❌ {fail}")
+    try:
+        await wait.edit_text(f"✅ {ok} | ❌ {fail}", parse_mode="HTML")
+    except Exception:
+        pass
 
 
 @R.message(Command("wa_credits"))
@@ -2107,11 +2197,11 @@ async def cmd_wa_credits(msg: Message, state: FSMContext, bot: Bot):
         t_uid = int(parts[1])
         amt = int(parts[2])
     except ValueError:
-        await msg.answer("❌ Invalid")
+        await msg.answer("❌ Invalid", parse_mode="HTML")
         return
     await DB.ensure_user(t_uid)
     await DB.add_wa_credits(t_uid, amt)
-    await msg.answer(f"✅ Added {amt} WA credits to {t_uid}")
+    await msg.answer(f"✅ Added {amt} WA credits to {t_uid}", parse_mode="HTML")
     try:
         await bot.send_message(t_uid,
             f"{em('money')} <b>WA Credits Added</b>\n+{amt} credits",
@@ -2174,7 +2264,7 @@ async def cmd_wa_monitor(msg: Message, state: FSMContext, bot: Bot):
         lines.append("<i>No tasks</i>")
     lines.append(endbox())
     await msg.answer("\n".join(lines),
-                     reply_markup=kb_main(True), parse_mode="HTML")
+                     reply_markup=kb_admin(), parse_mode="HTML")
 
 
 @R.message(Command("wa_bcast"))
@@ -2193,7 +2283,122 @@ async def cmd_wa_bcast(msg: Message, state: FSMContext, bot: Bot):
 
 
 # ══════════════════════════════════════════════════════════════
-#  MAIN TEXT HANDLER
+# CALLBACK PROXY + INLINE COMMAND HANDLER
+# ══════════════════════════════════════════════════════════════
+class _MsgProxy:
+    def __init__(self, bot: Bot, chat_id: int, from_user):
+        self.bot = bot
+        self.chat_id = chat_id
+        self.from_user = from_user
+
+    async def answer(self, text: str, **kwargs):
+        return await self.bot.send_message(self.chat_id, text, **kwargs)
+
+
+@R.callback_query(F.data.startswith("cmd:"))
+async def cb_cmd(callback: CallbackQuery, state: FSMContext, bot: Bot):
+    await callback.answer()
+    name = callback.data.split(":", 1)[1]
+    uid = callback.from_user.id
+    is_admin = await DB.is_admin(uid)
+    chat_id = callback.message.chat.id if callback.message else uid
+    proxy = _MsgProxy(bot, chat_id, callback.from_user)
+
+    if name == "cancel":
+        await state.clear()
+        set_menu(uid, "main")
+        await proxy.answer(await cc_text(uid, is_admin),
+                           reply_markup=kb_main(is_admin), parse_mode="HTML")
+        return
+
+    if name in ("ban", "unban", "addadmin", "deladmin", "gcast", "wa_credits"):
+        if not is_admin:
+            await proxy.answer("❌ Admin only", parse_mode="HTML")
+            return
+        if name == "gcast":
+            await state.set_state(S.admin_broadcast_msg)
+            await proxy.answer(
+                box("TG BROADCAST") + "\n"
+                "📣 Message bhejo sab users ko:\n"
+                "Type /cancel to abort.\n" + endbox(),
+                reply_markup=kb_cancel(), parse_mode="HTML")
+            return
+        if name == "ban":
+            await state.set_state(S.admin_ban_uid)
+            await proxy.answer("🔨 Banned user ka UID bhejo:\nExample: 123456789",
+                               reply_markup=kb_cancel(), parse_mode="HTML")
+            return
+        if name == "unban":
+            await state.set_state(S.admin_unban_uid)
+            await proxy.answer("🔓 Unban UID bhejo:\nExample: 123456789",
+                               reply_markup=kb_cancel(), parse_mode="HTML")
+            return
+        if name == "addadmin":
+            if uid != OWNER_ID:
+                await proxy.answer("❌ Owner only", parse_mode="HTML")
+                return
+            await state.set_state(S.admin_add_uid)
+            await proxy.answer("👑 New admin UID bhejo:",
+                               reply_markup=kb_cancel(), parse_mode="HTML")
+            return
+        if name == "deladmin":
+            if uid != OWNER_ID:
+                await proxy.answer("❌ Owner only", parse_mode="HTML")
+                return
+            await state.set_state(S.admin_del_uid)
+            await proxy.answer("🚫 Remove admin UID bhejo:",
+                               reply_markup=kb_cancel(), parse_mode="HTML")
+            return
+        if name == "wa_credits":
+            await proxy.answer(
+                "Usage: /wa_credits &lt;uid&gt; &lt;amt&gt;\n"
+                "Example: /wa_credits 123456 50",
+                parse_mode="HTML")
+            return
+
+    handlers = {
+        "broadcast": cmd_broadcast,
+        "schedule": cmd_schedule,
+        "upload": cmd_upload,
+        "templates": cmd_templates,
+        "firebase": cmd_firebase,
+        "analytics": cmd_analytics,
+        "mparivahan": cmd_mparivahan,
+        "whatsapp": cmd_whatsapp,
+        "wa_auth": cmd_wa_auth,
+        "wa_logout": cmd_wa_logout,
+        "wa_apk": cmd_wa_apk,
+        "wa_presets": cmd_wa_presets,
+        "wa_custom": cmd_wa_custom,
+        "wa_reset_msg": cmd_wa_reset_msg,
+        "wa_scan": cmd_wa_scan,
+        "wa_tasks": cmd_wa_tasks,
+        "wa_stats": cmd_wa_stats,
+        "admin": cmd_admin,
+        "users": cmd_users,
+        "settings": cmd_settings,
+        "togglebot": cmd_togglebot,
+        "cross": cmd_cross,
+        "state": cmd_state,
+        "wa_monitor": cmd_wa_monitor,
+        "wa_bcast": cmd_wa_bcast,
+        "start": cmd_start,
+        "menu": cmd_menu,
+        "help": cmd_help,
+    }
+    fn = handlers.get(name)
+    if fn:
+        try:
+            await fn(proxy, state, bot)
+        except Exception as e:
+            log.error(f"callback cmd:{name} err: {e}")
+            await proxy.answer(f"❌ Error: {e}", parse_mode="HTML")
+    else:
+        await proxy.answer("Unknown command", parse_mode="HTML")
+
+
+# ══════════════════════════════════════════════════════════════
+# MAIN TEXT HANDLER
 # ══════════════════════════════════════════════════════════════
 @R.message(F.text)
 async def handle_text(msg: Message, state: FSMContext, bot: Bot):
@@ -2201,17 +2406,18 @@ async def handle_text(msg: Message, state: FSMContext, bot: Bot):
     text = msg.text.strip()
     st = await state.get_state()
     is_admin = await DB.is_admin(uid)
+    menu = get_menu(uid)
 
     if not (await DB.get_setting("bot_on", "1")) == "1" and not is_admin:
-        await msg.answer(f"{em('cross')} Bot OFF.")
+        await msg.answer(f"{em('cross')} Bot OFF.", parse_mode="HTML")
         return
     await DB.ensure_user(uid, msg.from_user.username or "")
     user = await DB.get_user(uid)
     if user["banned"]:
-        await msg.answer(f"{em('cross')} Banned.")
+        await msg.answer(f"{em('cross')} Banned.", parse_mode="HTML")
         return
     if not is_admin and not await check_join(bot, uid):
-        await msg.answer(f"{em('bell')} Join: {FORCE_CH_LINK}")
+        await msg.answer(f"{em('bell')} Join: {FORCE_CH_LINK}", parse_mode="HTML")
         return
 
     # Cancel / Back
@@ -2225,9 +2431,27 @@ async def handle_text(msg: Message, state: FSMContext, bot: Bot):
     if text == "🏠 Back":
         await state.clear()
         set_menu(uid, "main")
+        await msg.answer(await cc_text(uid, is_admin),
+                         reply_markup=kb_main(is_admin), parse_mode="HTML")
+        return
+
+    # Admin entry — only admin
+    if text == "👑 Admin" and is_admin:
+        await state.clear()
+        set_menu(uid, "admin")
+        users = await DB.get_all_users()
+        wa_auth = sum(1 for u in users if u["wa_authenticated"])
         await msg.answer(
-            await cc_text(uid, is_admin),
-            reply_markup=kb_main(is_admin), parse_mode="HTML")
+            admin_panel_text(len(users), wa_auth, WA.active_count()),
+            reply_markup=kb_admin(), parse_mode="HTML")
+        return
+
+    # Confirm buttons FIRST (fix Schedule conflict)
+    if text == "✅ Send" and (uid in PENDING_START or menu == "broadcast"):
+        await _handle_bc_send(msg, state, bot, uid, is_admin)
+        return
+    if text == "🕐 Schedule" and menu == "broadcast":
+        await _handle_bc_schedule(msg, state, bot, uid, is_admin)
         return
 
     # ── FSM INPUTS ──────────────────────────────────────
@@ -2237,18 +2461,118 @@ async def handle_text(msg: Message, state: FSMContext, bot: Bot):
             if not (1 <= c <= 50):
                 raise ValueError
         except ValueError:
-            await msg.answer("❌ Send number 1-50.")
+            await msg.answer("❌ Send number 1-50.", parse_mode="HTML")
             return
         data = await state.get_data()
         await state.clear()
         await _after_repeat_count(bot, msg, uid, is_admin, c, data)
         return
 
+    if st == S.admin_broadcast_msg:
+        if not is_admin:
+            await state.clear()
+            return
+        await state.clear()
+        users = await DB.get_all_users()
+        wait = await msg.answer(f"{em('bolt')} Sending to {len(users)} users...",
+                                parse_mode="HTML")
+        ok = fail = 0
+        for u in users:
+            try:
+                await bot.send_message(u["uid"],
+                    f"{em('bell')} <b>GLOBAL BROADCAST</b>\n\n{text}",
+                    parse_mode="HTML")
+                ok += 1
+            except Exception:
+                fail += 1
+            await asyncio.sleep(0.05)
+        try:
+            await wait.edit_text(
+                box("TG BROADCAST DONE") + "\n"
+                f"✅ Sent: {ok}\n❌ Failed: {fail}\n" + endbox(),
+                parse_mode="HTML")
+        except Exception:
+            pass
+        set_menu(uid, "admin")
+        await msg.answer("👑 Admin menu", reply_markup=kb_admin(),
+                         parse_mode="HTML")
+        return
+
+    if st == S.admin_ban_uid:
+        if not is_admin:
+            await state.clear()
+            return
+        await state.clear()
+        try:
+            target = int(text)
+        except ValueError:
+            await msg.answer("❌ Invalid UID", parse_mode="HTML")
+            return
+        if target in HARD_ADMINS:
+            await msg.answer("❌ Cannot ban admin", parse_mode="HTML")
+            return
+        await DB.ensure_user(target)
+        await DB.update_user(target, banned=1)
+        await msg.answer(f"🚫 Banned: {target}", reply_markup=kb_admin(),
+                         parse_mode="HTML")
+        set_menu(uid, "admin")
+        return
+
+    if st == S.admin_unban_uid:
+        if not is_admin:
+            await state.clear()
+            return
+        await state.clear()
+        try:
+            target = int(text)
+        except ValueError:
+            await msg.answer("❌ Invalid UID", parse_mode="HTML")
+            return
+        await DB.update_user(target, banned=0)
+        await msg.answer(f"✅ Unbanned: {target}", reply_markup=kb_admin(),
+                         parse_mode="HTML")
+        set_menu(uid, "admin")
+        return
+
+    if st == S.admin_add_uid:
+        if uid != OWNER_ID:
+            await state.clear()
+            return
+        await state.clear()
+        try:
+            target = int(text)
+        except ValueError:
+            await msg.answer("❌ Invalid UID", parse_mode="HTML")
+            return
+        ok = await DB.add_admin(target)
+        await msg.answer(
+            f"✅ Admin added: {target}" if ok else "⚠️ Already admin",
+            reply_markup=kb_admin(), parse_mode="HTML")
+        set_menu(uid, "admin")
+        return
+
+    if st == S.admin_del_uid:
+        if uid != OWNER_ID:
+            await state.clear()
+            return
+        await state.clear()
+        try:
+            target = int(text)
+        except ValueError:
+            await msg.answer("❌ Invalid UID", parse_mode="HTML")
+            return
+        ok = await DB.remove_admin(target)
+        await msg.answer(
+            f"✅ Admin removed: {target}" if ok else "⚠️ Cannot remove",
+            reply_markup=kb_admin(), parse_mode="HTML")
+        set_menu(uid, "admin")
+        return
+
     if st == S.upload_chat:
         await state.clear()
         nums = extract_numbers(text)
         if not nums:
-            await msg.answer("❌ No valid numbers")
+            await msg.answer("❌ No valid numbers", parse_mode="HTML")
             return
         rows = [{"number": n, "phone": n, "NUMBER": n, "PHONE": n} for n in nums]
         did = await DB.save_data(uid, "chat_paste.txt", ["number"], rows)
@@ -2263,7 +2587,7 @@ async def handle_text(msg: Message, state: FSMContext, bot: Bot):
         await state.clear()
         urls = extract_urls(text)
         if not urls:
-            await msg.answer("❌ No URL found")
+            await msg.answer("❌ No URL found", parse_mode="HTML")
             return
         await _process_fb_urls(msg, bot, uid, urls, is_admin)
         return
@@ -2273,12 +2597,12 @@ async def handle_text(msg: Message, state: FSMContext, bot: Bot):
         try:
             fid = int(text)
         except ValueError:
-            await msg.answer("❌ Invalid ID")
+            await msg.answer("❌ Invalid ID", parse_mode="HTML")
             return
         ok = await DB.remove_firebase(uid, fid)
         await msg.answer(
             f"{em('check')} Removed #{fid}" if ok else "❌ Not found",
-            reply_markup=kb_firebase())
+            reply_markup=kb_firebase(), parse_mode="HTML")
         return
 
     if st == S.tpl_name:
@@ -2311,11 +2635,11 @@ async def handle_text(msg: Message, state: FSMContext, bot: Bot):
         try:
             tid = int(text)
         except ValueError:
-            await msg.answer("❌ Invalid ID")
+            await msg.answer("❌ Invalid ID", parse_mode="HTML")
             return
         t = await DB.get_template(tid)
         if not t or t["uid"] != uid:
-            await msg.answer("❌ Not found or not yours")
+            await msg.answer("❌ Not found or not yours", parse_mode="HTML")
             return
         await DB.set_pref(uid, active_template_id=tid)
         await msg.answer(
@@ -2328,12 +2652,12 @@ async def handle_text(msg: Message, state: FSMContext, bot: Bot):
         try:
             tid = int(text)
         except ValueError:
-            await msg.answer("❌ Invalid ID")
+            await msg.answer("❌ Invalid ID", parse_mode="HTML")
             return
         ok = await DB.delete_template(uid, tid)
         await msg.answer(
             f"{em('check')} Deleted #{tid}" if ok else "❌ Not found",
-            reply_markup=kb_templates())
+            reply_markup=kb_templates(), parse_mode="HTML")
         return
 
     if st == S.mp_data:
@@ -2367,7 +2691,7 @@ async def handle_text(msg: Message, state: FSMContext, bot: Bot):
             if amt <= 0:
                 raise ValueError
         except ValueError:
-            await msg.answer("❌ Valid amount send karo")
+            await msg.answer("❌ Valid amount send karo", parse_mode="HTML")
             return
         await state.update_data(mp_amount=amt)
         await state.set_state(S.mp_link)
@@ -2398,7 +2722,8 @@ async def handle_text(msg: Message, state: FSMContext, bot: Bot):
 
     if st == S.mp_link:
         if not (text.startswith("http://") or text.startswith("https://")):
-            await msg.answer("❌ Link http:// or https:// se start ho")
+            await msg.answer("❌ Link http:// or https:// se start ho",
+                             parse_mode="HTML")
             return
         await state.update_data(mp_link=text)
         await state.set_state(S.repeat_count)
@@ -2411,11 +2736,12 @@ async def handle_text(msg: Message, state: FSMContext, bot: Bot):
     if st == S.schedule_time:
         if text.lower() == "cancel":
             await state.clear()
-            await msg.answer("Cancelled.", reply_markup=kb_main(is_admin))
+            await msg.answer("Cancelled.", reply_markup=kb_main(is_admin),
+                             parse_mode="HTML")
             return
         ts = parse_ist_hhmm(text)
         if not ts:
-            await msg.answer("❌ Format: 8:30 or 20:30")
+            await msg.answer("❌ Format: 8:30 or 20:30", parse_mode="HTML")
             return
         data = await state.get_data()
         await state.clear()
@@ -2464,19 +2790,19 @@ async def handle_text(msg: Message, state: FSMContext, bot: Bot):
             if not (1 <= cnt <= 500):
                 raise ValueError
         except ValueError:
-            await msg.answer("❌ Number 1-500")
+            await msg.answer("❌ Number 1-500", parse_mode="HTML")
             return
         data = await state.get_data()
         rc_start = data.get("wa_rc_start")
         await state.clear()
         user = await DB.get_user(uid)
         if not user["wa_authenticated"]:
-            await msg.answer("❌ Connect WhatsApp first")
+            await msg.answer("❌ Connect WhatsApp first", parse_mode="HTML")
             return
         if user["wa_credits"] < 1 * WA_CREDITS_PER_SEND:
             await msg.answer(
                 f"❌ Need at least {WA_CREDITS_PER_SEND} WA credits. "
-                f"Balance: {user['wa_credits']}")
+                f"Balance: {user['wa_credits']}", parse_mode="HTML")
             return
         task_id = await DB.add_wa_task(uid, rc_start, cnt)
         status_msg = await msg.answer(
@@ -2500,7 +2826,7 @@ async def handle_text(msg: Message, state: FSMContext, bot: Bot):
         users = await DB.get_all_users()
         auth_users = [u for u in users if u["wa_authenticated"]]
         if not auth_users:
-            await msg.answer("❌ No authenticated users")
+            await msg.answer("❌ No authenticated users", parse_mode="HTML")
             return
         wait = await msg.answer(
             box("WA BROADCAST-ALL") + "\n"
@@ -2525,7 +2851,78 @@ async def handle_text(msg: Message, state: FSMContext, bot: Bot):
         return
 
     # ── REPLY KEYBOARD BUTTONS ─────────────────────────
-    menu = get_menu(uid)
+
+    # Admin buttons
+    if is_admin:
+        if text == "👥 Users":
+            await cmd_users(msg, state, bot)
+            return
+        if text == "⚙️ Settings":
+            await cmd_settings(msg, state, bot)
+            return
+        if text == "📣 TG Broadcast":
+            await state.set_state(S.admin_broadcast_msg)
+            await msg.answer(
+                box("TG BROADCAST") + "\n"
+                "📣 Sab users ko message bhejo:\n"
+                "Type /cancel to abort.\n" + endbox(),
+                reply_markup=kb_cancel(), parse_mode="HTML")
+            return
+        if text == "🤖 Toggle Bot":
+            await cmd_togglebot(msg, state, bot)
+            return
+        if text == "🔨 Ban":
+            await state.set_state(S.admin_ban_uid)
+            await msg.answer(
+                box("BAN USER") + "\n"
+                "🔨 Ban karne ke liye UID bhejo:\n"
+                "Example: <code>123456789</code>\n"
+                "Type /cancel to abort.\n" + endbox(),
+                reply_markup=kb_cancel(), parse_mode="HTML")
+            return
+        if text == "🔓 Unban":
+            await state.set_state(S.admin_unban_uid)
+            await msg.answer(
+                box("UNBAN USER") + "\n"
+                "🔓 Unban UID bhejo:\n"
+                "Example: <code>123456789</code>\n"
+                "Type /cancel to abort.\n" + endbox(),
+                reply_markup=kb_cancel(), parse_mode="HTML")
+            return
+        if text == "👑 Add Admin":
+            if uid != OWNER_ID:
+                await msg.answer("❌ Owner only", parse_mode="HTML")
+                return
+            await state.set_state(S.admin_add_uid)
+            await msg.answer(
+                box("ADD ADMIN") + "\n"
+                "👑 New admin UID bhejo:\n"
+                "Type /cancel to abort.\n" + endbox(),
+                reply_markup=kb_cancel(), parse_mode="HTML")
+            return
+        if text == "🚫 Del Admin":
+            if uid != OWNER_ID:
+                await msg.answer("❌ Owner only", parse_mode="HTML")
+                return
+            await state.set_state(S.admin_del_uid)
+            await msg.answer(
+                box("DEL ADMIN") + "\n"
+                "🚫 Remove admin UID bhejo:\n"
+                "Type /cancel to abort.\n" + endbox(),
+                reply_markup=kb_cancel(), parse_mode="HTML")
+            return
+        if text == "🔀 Cross":
+            await cmd_cross(msg, state, bot)
+            return
+        if text == "🗺️ State":
+            await cmd_state(msg, state, bot)
+            return
+        if text == "📲 WA Monitor":
+            await cmd_wa_monitor(msg, state, bot)
+            return
+        if text == "💬 WA Bcast":
+            await cmd_wa_bcast(msg, state, bot)
+            return
 
     # Main menu buttons
     if text == "📤 Upload Data":
@@ -2558,26 +2955,8 @@ async def handle_text(msg: Message, state: FSMContext, bot: Bot):
     if text == "❓ Help":
         await cmd_help(msg, state, bot)
         return
-    if text == "👥 Users" and is_admin:
-        await cmd_users(msg, state, bot)
-        return
-    if text == "⚙️ Settings" and is_admin:
-        await cmd_settings(msg, state, bot)
-        return
-    if text == "🔀 Cross" and is_admin:
-        await cmd_cross(msg, state, bot)
-        return
-    if text == "🗺️ State" and is_admin:
-        await cmd_state(msg, state, bot)
-        return
-    if text == "📲 WA Monitor" and is_admin:
-        await cmd_wa_monitor(msg, state, bot)
-        return
-    if text == "💬 WA Bcast" and is_admin:
-        await cmd_wa_bcast(msg, state, bot)
-        return
 
-    # Firebase menu buttons
+    # Firebase menu
     if text == "➕ Add Chat":
         await cmd_addfb(msg, state, bot)
         return
@@ -2603,10 +2982,11 @@ async def handle_text(msg: Message, state: FSMContext, bot: Bot):
                 "Type /cancel to abort.\n" + endbox(),
                 reply_markup=kb_cancel(), parse_mode="HTML")
         else:
-            await msg.answer("❌ Koi delete context nahi. Pehle menu open karo.")
+            await msg.answer("❌ Koi delete context nahi. Pehle menu open karo.",
+                             parse_mode="HTML")
         return
 
-    # Templates menu buttons
+    # Templates menu
     if text == "➕ New":
         await cmd_newtemplate(msg, state, bot)
         return
@@ -2622,7 +3002,7 @@ async def handle_text(msg: Message, state: FSMContext, bot: Bot):
         await cmd_listtemplates(msg, state, bot)
         return
 
-    # WhatsApp menu buttons
+    # WhatsApp menu
     if text == "🔐 Connect":
         await cmd_wa_auth(msg, state, bot)
         return
@@ -2648,7 +3028,7 @@ async def handle_text(msg: Message, state: FSMContext, bot: Bot):
         await cmd_wa_custom(msg, state, bot)
         return
 
-    # MParivahan buttons
+    # MParivahan
     if text == "💬 Chat":
         await state.set_state(S.mp_data)
         await msg.answer(
@@ -2699,6 +3079,7 @@ async def handle_text(msg: Message, state: FSMContext, bot: Bot):
             "💰 Amount (INR)? Send number (default <b>1000</b>):\n"
             + endbox(), reply_markup=kb_cancel(), parse_mode="HTML")
         return
+
     if text == "✏️ Custom":
         if menu == "mparivahan":
             await state.set_state(S.mp_template_body)
@@ -2718,16 +3099,7 @@ async def handle_text(msg: Message, state: FSMContext, bot: Bot):
             await cmd_wa_custom(msg, state, bot)
         return
 
-    # Broadcast confirm buttons
-    if text == "✅ Send":
-        await _handle_bc_send(msg, state, bot, uid, is_admin)
-        return
-    if text == "🕐 Schedule" and menu == "broadcast":
-        # This will be handled via bc:schedule flow
-        await _handle_bc_schedule(msg, state, bot, uid, is_admin)
-        return
-
-    # State buttons (short form: "MH Maharashtra")
+    # State buttons
     if menu == "state" and any(s[0] in text for s in [
         ["MH Maharashtra", "DL Delhi"], ["UP UP", "KA Karnataka"],
         ["TN Tamil Nadu", "GJ Gujarat"], ["RJ Rajasthan", "WB West Bengal"],
@@ -2746,7 +3118,6 @@ async def handle_text(msg: Message, state: FSMContext, bot: Bot):
             set_menu(uid, "state_bc")
             return
 
-    # Unknown text
     await msg.answer(
         f"{em('cross')} Samajh nahi aaya\n"
         "Use buttons or /help",
@@ -2754,13 +3125,14 @@ async def handle_text(msg: Message, state: FSMContext, bot: Bot):
 
 
 # ══════════════════════════════════════════════════════════════
-#  BROADCAST CONFIRM HELPERS
+# BROADCAST CONFIRM HELPERS
 # ══════════════════════════════════════════════════════════════
 async def _handle_bc_send(msg: Message, state: FSMContext, bot: Bot,
                           uid: int, is_admin: bool):
     p = PENDING_START.pop(uid, None)
     if not p:
-        await msg.answer("⚠️ Data missing, restart", reply_markup=kb_main(is_admin))
+        await msg.answer("⚠️ Data missing, restart", reply_markup=kb_main(is_admin),
+                         parse_mode="HTML")
         return
     rows = p.get("pre_rows")
     tpl = p.get("pre_tpl")
@@ -2773,7 +3145,7 @@ async def _handle_bc_send(msg: Message, state: FSMContext, bot: Bot,
                 tpl = tpl_db
     if not rows or not tpl:
         await msg.answer("❌ Data/template missing",
-                         reply_markup=kb_main(is_admin))
+                         reply_markup=kb_main(is_admin), parse_mode="HTML")
         return
     await state.clear()
     asyncio.create_task(run_broadcast(
@@ -2785,7 +3157,8 @@ async def _handle_bc_schedule(msg: Message, state: FSMContext, bot: Bot,
                               uid: int, is_admin: bool):
     p = PENDING_START.pop(uid, None)
     if not p:
-        await msg.answer("⚠️ Restart needed", reply_markup=kb_main(is_admin))
+        await msg.answer("⚠️ Restart needed", reply_markup=kb_main(is_admin),
+                         parse_mode="HTML")
         return
     rows = p.get("pre_rows") or []
     tpl = p.get("pre_tpl") or {}
@@ -2816,7 +3189,7 @@ async def _handle_bc_schedule(msg: Message, state: FSMContext, bot: Bot,
 
 
 # ══════════════════════════════════════════════════════════════
-#  AFTER REPEAT COUNT → PRE-FLIGHT
+# AFTER REPEAT COUNT → PRE-FLIGHT
 # ══════════════════════════════════════════════════════════════
 async def _after_repeat_count(bot: Bot, msg: Message, uid: int,
                                is_admin: bool, count: int,
@@ -2830,7 +3203,8 @@ async def _after_repeat_count(bot: Bot, msg: Message, uid: int,
                     if any(st_name.lower() in str(v).lower() for v in row.values()):
                         all_rows.append(row)
         if not all_rows:
-            await msg.answer(f"❌ {st_name} ke liye data nahi mila")
+            await msg.answer(f"❌ {st_name} ke liye data nahi mila",
+                             parse_mode="HTML")
             return
         random.shuffle(all_rows)
         rows = all_rows[:1000]
@@ -2891,17 +3265,16 @@ async def _after_repeat_count(bot: Bot, msg: Message, uid: int,
             reply_markup=kb_confirm(), parse_mode="HTML")
         return
 
-    # Normal broadcast
     data_id = state_data.get("bc_data_id")
     tpl_id = state_data.get("bc_tpl_id")
     data = await DB.get_data(data_id)
     tpl = await DB.get_template(tpl_id)
     fb_urls = state_data.get("bc_fb_urls", [])
     if not data or not tpl:
-        await msg.answer("❌ Data/template missing")
+        await msg.answer("❌ Data/template missing", parse_mode="HTML")
         return
     if not fb_urls:
-        await msg.answer("❌ No firebase")
+        await msg.answer("❌ No firebase", parse_mode="HTML")
         return
     wait = await msg.answer(
         box("PRE-FLIGHT") + "\n📡 Scanning hubs...\n" + endbox(),
@@ -2967,7 +3340,7 @@ async def _after_repeat_count(bot: Bot, msg: Message, uid: int,
 
 
 # ══════════════════════════════════════════════════════════════
-#  BROADCAST ENGINE
+# BROADCAST ENGINE
 # ══════════════════════════════════════════════════════════════
 async def run_broadcast(bot: Bot, uid: int, rows: list[dict], tpl: dict,
                          devices: list, count: int, status_msg: Message,
@@ -3090,7 +3463,7 @@ async def run_broadcast(bot: Bot, uid: int, rows: list[dict], tpl: dict,
 
 
 # ══════════════════════════════════════════════════════════════
-#  SCHEDULE WORKER
+# SCHEDULE WORKER
 # ══════════════════════════════════════════════════════════════
 async def schedule_worker(bot: Bot):
     while True:
@@ -3113,7 +3486,7 @@ async def schedule_worker(bot: Bot):
                         parse_mode="HTML")
                     devices, _ = await scan_firebases(fb_urls)
                     if not devices:
-                        await notify.edit_text("❌ No devices")
+                        await notify.edit_text("❌ No devices", parse_mode="HTML")
                         await DB.mark_schedule(sc["id"], "failed",
                                                ended_at=int(time.time()))
                         continue
@@ -3130,7 +3503,7 @@ async def schedule_worker(bot: Bot):
 
 
 # ══════════════════════════════════════════════════════════════
-#  FIREBASE URL PROCESSOR
+# FIREBASE URL PROCESSOR
 # ══════════════════════════════════════════════════════════════
 async def _process_fb_urls(msg: Message, bot: Bot, uid: int,
                            urls: list[str], is_admin: bool):
@@ -3172,51 +3545,59 @@ async def _process_fb_urls(msg: Message, bot: Bot, uid: int,
             parse_mode="HTML", reply_markup=kb_main(is_admin))
     else:
         await msg.answer(f"{em('cross')} No valid Firebase. Skipped: {len(invalid)}",
-                         reply_markup=kb_main(is_admin))
+                         reply_markup=kb_main(is_admin), parse_mode="HTML")
 
 
 # ══════════════════════════════════════════════════════════════
-#  DOCUMENT HANDLER
+# DOCUMENT HANDLER — FIXED BytesIO decode
 # ══════════════════════════════════════════════════════════════
 @R.message(F.document)
 async def handle_file(msg: Message, state: FSMContext, bot: Bot):
     uid = msg.from_user.id
     st = await state.get_state()
     is_admin = await DB.is_admin(uid)
+    fname = (msg.document.file_name or "file").lower()
 
     if st == S.wa_apk:
-        if not msg.document.file_name.lower().endswith(".apk"):
-            await msg.answer("❌ Send .apk file")
+        if not fname.endswith(".apk"):
+            await msg.answer("❌ Send .apk file", parse_mode="HTML")
             return
         try:
             file_id = msg.document.file_id
             os.makedirs(WA_APK_DIR, exist_ok=True)
             f = await bot.get_file(file_id)
+            buf = io.BytesIO()
+            await bot.download_file(f.file_path, destination=buf)
             path = os.path.join(WA_APK_DIR, f"{uid}_{file_id}.apk")
-            await bot.download_file(f.file_path, path)
+            with open(path, "wb") as out:
+                out.write(buf.getvalue())
             await DB.update_user(uid, wa_apk_file_id=file_id)
             await state.clear()
-            size_mb = msg.document.file_size / (1024 * 1024)
+            size_mb = msg.document.file_size / (1024 * 1024) if msg.document.file_size else 0
             await msg.answer(
                 box("APK UPLOADED") + "\n"
-                f"📱 {html.escape(msg.document.file_name)}\n"
+                f"📱 {html.escape(msg.document.file_name or 'apk')}\n"
                 f"📦 {size_mb:.2f} MB\n" + endbox(),
                 parse_mode="HTML",
                 reply_markup=kb_whatsapp(True))
         except Exception as e:
-            await msg.answer(f"❌ APK download failed: {e}")
+            log.error(f"APK download err: {e}")
+            await msg.answer(f"❌ APK download failed: {e}", parse_mode="HTML")
         return
 
     if st not in (S.upload_file, S.fb_file, S.mp_data):
         await msg.answer("📁 File upload active nahi hai",
-                         reply_markup=kb_main(is_admin))
+                         reply_markup=kb_main(is_admin), parse_mode="HTML")
         return
 
     try:
         f = await bot.get_file(msg.document.file_id)
-        content = (await bot.download_file(f.file_path)).decode("utf-8", errors="ignore")
+        buf = io.BytesIO()
+        await bot.download_file(f.file_path, destination=buf)
+        content = buf.getvalue().decode("utf-8", errors="ignore")
     except Exception as ex:
-        await msg.answer(f"❌ Download failed: {ex}")
+        log.error(f"File download err: {ex}")
+        await msg.answer(f"❌ Download failed: {ex}", parse_mode="HTML")
         return
     filename = msg.document.file_name or "upload.txt"
 
@@ -3224,7 +3605,7 @@ async def handle_file(msg: Message, state: FSMContext, bot: Bot):
         await state.clear()
         urls = extract_urls(content)
         if not urls:
-            await msg.answer("❌ No URL in file")
+            await msg.answer("❌ No URL in file", parse_mode="HTML")
             return
         await _process_fb_urls(msg, bot, uid, urls, is_admin)
         return
@@ -3233,7 +3614,7 @@ async def handle_file(msg: Message, state: FSMContext, bot: Bot):
         await state.clear()
         rows, skips = parse_mp_pairs(content)
         if not rows:
-            await msg.answer("❌ No valid pairs")
+            await msg.answer("❌ No valid pairs", parse_mode="HTML")
             return
         await state.update_data(mp_rows=rows)
         sample = "\n".join(f"{i+1}. {r['VEHICLE']} → {r['number']}"
@@ -3248,16 +3629,16 @@ async def handle_file(msg: Message, state: FSMContext, bot: Bot):
             parse_mode="HTML", reply_markup=kb_mp_tpl())
         return
 
-    # upload_file
     await state.clear()
-    wait = await msg.answer(f"📄 Parsing {html.escape(filename)}...")
+    wait = await msg.answer(f"📄 Parsing {html.escape(filename)}...",
+                            parse_mode="HTML")
     columns, rows, skips = parse_upload(filename, content)
     try:
         await wait.delete()
     except Exception:
         pass
     if not rows:
-        await msg.answer("❌ No valid numbers in file")
+        await msg.answer("❌ No valid numbers in file", parse_mode="HTML")
         return
     did = await DB.save_data(uid, filename, columns, rows)
     cols = ", ".join(columns[:8])
@@ -3272,7 +3653,7 @@ async def handle_file(msg: Message, state: FSMContext, bot: Bot):
 
 
 # ══════════════════════════════════════════════════════════════
-#  HEALTH SERVER
+# HEALTH SERVER
 # ══════════════════════════════════════════════════════════════
 async def health_server():
     if not HAS_WEB:
@@ -3282,7 +3663,7 @@ async def health_server():
         return web.Response(text="ok")
 
     async def root(request):
-        return web.Response(text="ARYAN SMS TOWER v8.0 running")
+        return web.Response(text="ARYAN SMS TOWER v8.1 running")
 
     app = web.Application()
     app.router.add_get("/", root)
@@ -3295,7 +3676,7 @@ async def health_server():
 
 
 # ══════════════════════════════════════════════════════════════
-#  MAIN
+# MAIN
 # ══════════════════════════════════════════════════════════════
 async def main():
     global DB
@@ -3314,7 +3695,7 @@ async def main():
     dp = Dispatcher(storage=MemoryStorage())
     dp.include_router(R)
     me = await bot.get_me()
-    log.info(f"✅ @{me.username} — ARYAN SMS TOWER v8.0")
+    log.info(f"✅ @{me.username} — ARYAN SMS TOWER v8.1")
 
     await bot.delete_webhook(drop_pending_updates=True)
     asyncio.create_task(schedule_worker(bot))
@@ -3323,9 +3704,9 @@ async def main():
 
     try:
         await bot.send_message(OWNER_ID,
-            f"{em('fire')} <b>ARYAN SMS TOWER v8.0 ONLINE</b>\n"
+            f"{em('fire')} <b>ARYAN SMS TOWER v8.1 ONLINE</b>\n"
             f"@{me.username}\n"
-            f"{em('bolt')} Keyboard + Slash Commands\n"
+            f"{em('bolt')} Admin Menu + TG Broadcast + Inline Help\n"
             f"{em('rocket')} Railway ready",
             parse_mode="HTML")
     except Exception:
