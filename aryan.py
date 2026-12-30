@@ -137,7 +137,7 @@ def fmt_ist(ts: int) -> str:
 # PARSERS
 # ═══════════════════════════════════════════════════════════════
 NUM_RE = re.compile(r'\+?\d[\d\s-]{8,}\d')
-URL_RE = re.compile(r'https?://[\w-.]+')
+URL_RE = re.compile(r'https?://[\w.-]+')
 
 def norm_phone(raw: str) -> Optional[str]:
     d = re.sub(r'\D', '', raw or '')
