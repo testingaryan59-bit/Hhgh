@@ -49,7 +49,7 @@ except ImportError:
 # ═══════════════════════════════════════════════════════════════
 # CONFIG (Fixed trailing spaces in getenv)
 # ═══════════════════════════════════════════════════════════════
-BOT_TOKEN      = os.getenv("BOT_TOKEN", "PUT_YOUR_TOKEN_HERE")
+BOT_TOKEN      = os.getenv("BOT_TOKEN", "9247575878:AAEVvs0LGgJ2PpKJay8xfMPsZimbUWMXJ3M")
 OWNER_ID       = int(os.getenv("OWNER_ID", "7949539794"))
 ADMIN_ID       = int(os.getenv("ADMIN_ID", "8897775081"))
 OWNER_USERNAME = os.getenv("OWNER_USERNAME", "@Aryan_babu99")
